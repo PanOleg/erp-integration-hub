@@ -42,6 +42,8 @@ export async function render(root, params) {
   if (params.get('open')) openOrder(Number(params.get('open')));
 }
 
+const FINAL_LIMIT = 8;
+
 async function loadBoard(root, onlyStatus) {
   const q = root.querySelector('#q').value.trim();
   const source = root.querySelector('#source').value;
@@ -52,9 +54,13 @@ async function loadBoard(root, onlyStatus) {
   const statuses = onlyStatus ? dict.statuses.filter((s) => s.code === onlyStatus) : dict.statuses;
   root.querySelector('#board').innerHTML = statuses.map((s) => {
     const list = orders.filter((o) => o.status === s.code);
+    // Фінальні колонки за два місяці довгі: на загальній дошці — лише останні, решта за посиланням.
+    const shown = !onlyStatus && s.is_final && list.length > FINAL_LIMIT ? list.slice(0, FINAL_LIMIT) : list;
+    const more = list.length - shown.length;
     return `<section class="col" style="--c:${esc(s.color)}" aria-label="${esc(s.name)}">
       <div class="col__head"><h2>${esc(s.name)}</h2><span class="col__count">${list.length}</span></div>
-      <div class="col__list">${list.map(card).join('') || '<div class="empty">Порожньо</div>'}</div>
+      <div class="col__list">${shown.map(card).join('') || '<div class="empty">Порожньо</div>'}
+        ${more ? `<a class="col__more" href="#/orders?status=${esc(s.code)}">Ще ${more} — показати всі</a>` : ''}</div>
     </section>`;
   }).join('') + (onlyStatus ? `<p><a href="#/orders">Показати всі статуси</a></p>` : '');
 

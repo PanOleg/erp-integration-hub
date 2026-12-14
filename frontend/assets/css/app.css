@@ -217,6 +217,7 @@ h3 { font-size: var(--fs-md); margin: 0 0 8px; }
 .ocard__who { margin: 4px 0 8px; font-size: var(--fs-sm); color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ocard__tags { display: flex; gap: 4px; flex-wrap: wrap; }
 .empty { color: var(--ink-3); font-size: var(--fs-sm); padding: 14px 4px; }
+.col__more { display: block; padding: 10px 4px; font-size: var(--fs-sm); color: var(--signal); }
 
 /* ---------- Шухляда (картка замовлення) ---------- */
 .drawer { position: fixed; inset: 0; z-index: 40; }

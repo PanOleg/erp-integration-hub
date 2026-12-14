@@ -13,8 +13,11 @@ use App\Domain\Order\OrderService;
 use App\Integration\Outbox\Outbox;
 
 /**
- * Демо-дані: довідники, каталог зі складами UA/PL, клієнти, правила автоматизацій,
- * шаблони документів та ~20 замовлень у різних статусах.
+ * Демо-дані: довідники, каталог зі складами UA/PL (33 товари), 30 клієнтів, правила автоматизацій,
+ * шаблони документів і ~90 замовлень за два місяці з різних каналів продажу.
+ *
+ * Історія старша за два тижні генерується детерміновано (фіксований seed), тож після кожного
+ * скидання демо цифри на дашборді однакові.
  *
  * Навмисно закладено кілька «аномалій», які знаходить діагностика:
  * дубль клієнта за email, розбіжність суми замовлення, «завислий» статус,
@@ -60,12 +63,15 @@ final class Seeder
     {
         RequestContext::set('cid-seed-' . date('His'));
         $this->dictionaries();
-        $this->catalog();
+        $history = $this->generatedHistoryPlan();
+        $this->catalog($history);
         $this->customers();
         $this->customFields();
         $this->rules();
         $this->templates();
+        $this->writeHistoricalOrders($history);
         $this->historicalOrders();
+        $this->backdateStockMovements();
         $this->liveOrders();
     }
 
@@ -97,37 +103,116 @@ final class Seeder
         }
     }
 
-    private function catalog(): void
+    /**
+     * Каталог: sku, назва, бренд, категорія, постачальник, собівартість, ціна, вага, [залишок UA, PL].
+     * Залишки — це стан ПІСЛЯ історичних продажів. Кілька позицій навмисно відсутні на одному
+     * складі: так видно, як резерв переходить на інший склад.
+     *
+     * @return list<array{0:string,1:string,2:string,3:string,4:string,5:float|int,6:int,7:float|int,8:array{0:int,1:int}}>
+     */
+    private static function products(): array
     {
-        // sku, назва, бренд, категорія, постачальник, собівартість, ціна, вага, [залишок UA, PL]
-        $products = [
-            ['BSH-WM-7KG', 'Пральна машина 7 кг Inverter', 'Bosch', 'Велика техніка', 'EuroTech Distribution', 17310, 22999, 63, [6, 4]],
-            ['SMS-FR-NF350', 'Холодильник No Frost 350 л', 'Samsung', 'Велика техніка', 'EuroTech Distribution', 24876, 32999, 72, [4, 3]],
-            ['ELX-DW-60', 'Посудомийна машина 60 см', 'Electrolux', 'Велика техніка', 'EuroTech Distribution', 19090, 24999, 45, [3, 5]],
-            ['PHL-AF-4L', 'Мультипіч Airfryer 4.1 л', 'Philips', 'Дрібна техніка', 'EuroTech Distribution', 3960, 5299, 5.2, [25, 12]],
-            ['DLG-CM-ECAM', 'Кавомашина автоматична', 'DeLonghi', 'Дрібна техніка', 'EuroTech Distribution', 14640, 18999, 9.5, [7, 6]],
-            ['XMI-RV-S10', 'Робот-пилосос з вологим прибиранням', 'Xiaomi', 'Дрібна техніка', 'EuroTech Distribution', 10635, 13999, 4.4, [14, 8]],
-            ['TFL-IR-PRO', 'Праска з парогенератором', 'Tefal', 'Дрібна техніка', 'EuroTech Distribution', 5295, 6999, 3.1, [18, 6]],
-            ['LG-TV-55UHD', 'Телевізор 55" 4K UHD', 'LG', 'Електроніка', 'EuroTech Distribution', 18645, 23999, 16, [5, 2]],
-            ['SNY-HP-WH1000', 'Навушники з шумопоглинанням', 'Sony', 'Електроніка', 'EuroTech Distribution', 12415, 15999, 0.6, [20, 10]],
-            ['DSN-V-15', 'Бездротовий пилосос V15', 'Dyson', 'Дрібна техніка', 'EuroTech Distribution', 24430, 31999, 3.1, [0, 4]],
-            ['GRN-KT-17', 'Електрочайник 1.7 л', 'Gorenje', 'Дрібна техніка', 'Укрпобуттехніка', 1100, 1499, 1.2, [40, 0]],
-            ['GRN-MW-20', 'Мікрохвильова піч 20 л', 'Gorenje', 'Дрібна техніка', 'Укрпобуттехніка', 2900, 3899, 11, [2, 0]],
-        ];
+        $eu = 'EuroTech Distribution';
+        $ua = 'Укрпобуттехніка';
 
-        foreach ($products as [$sku, $name, $brand, $category, $supplier, $cost, $price, $weight, [$ua, $pl]]) {
+        return [
+            // Велика техніка
+            ['BSH-WM-7KG', 'Пральна машина 7 кг Inverter', 'Bosch', 'Велика техніка', $eu, 17310, 22999, 63, [6, 4]],
+            ['WRP-WD-9KG', 'Пральна машина з сушкою 9/6 кг', 'Whirlpool', 'Велика техніка', $eu, 21750, 28999, 70, [3, 2]],
+            ['BEK-TD-8', 'Сушильна машина 8 кг, тепловий насос', 'Beko', 'Велика техніка', $eu, 16490, 21999, 48, [2, 3]],
+            ['SMS-FR-NF350', 'Холодильник No Frost 350 л', 'Samsung', 'Велика техніка', $eu, 24876, 32999, 72, [4, 3]],
+            ['LBH-FR-203', 'Холодильник двокамерний 203 см', 'Liebherr', 'Велика техніка', $eu, 30390, 39999, 78, [2, 1]],
+            ['ELX-DW-60', 'Посудомийна машина 60 см', 'Electrolux', 'Велика техніка', $eu, 19090, 24999, 45, [3, 5]],
+            ['GRN-ST-50', 'Електроплита 50 см', 'Gorenje', 'Велика техніка', $ua, 11240, 14999, 40, [4, 0]],
+            // Вбудована техніка
+            ['BSH-OV-B60', 'Духова шафа вбудована 60 см', 'Bosch', 'Вбудована техніка', $eu, 14990, 19999, 35, [5, 2]],
+            ['SMG-HB-IND', 'Індукційна варильна поверхня 60 см', 'Siemens', 'Вбудована техніка', $eu, 12740, 16999, 12, [4, 3]],
+            ['ELX-HD-60', 'Витяжка похила 60 см', 'Electrolux', 'Вбудована техніка', $eu, 6740, 8999, 14, [6, 2]],
+            // Кліматична техніка
+            ['CPR-AC-12', 'Кондиціонер інверторний 12 BTU (до 35 м²)', 'Cooper&Hunter', 'Кліматична техніка', $ua, 18740, 24999, 38, [7, 0]],
+            ['ARS-WH-80', 'Бойлер 80 л', 'Ariston', 'Кліматична техніка', $ua, 7490, 9999, 22, [5, 0]],
+            ['XMI-AP-4', 'Очищувач повітря Smart Air Purifier 4', 'Xiaomi', 'Кліматична техніка', $eu, 5620, 7499, 9, [9, 5]],
+            ['DLG-OH-11', 'Оливний обігрівач 11 секцій', 'DeLonghi', 'Кліматична техніка', $eu, 3220, 4299, 13, [12, 4]],
+            // Дрібна техніка
+            ['PHL-AF-4L', 'Мультипіч Airfryer 4.1 л', 'Philips', 'Дрібна техніка', $eu, 3960, 5299, 5.2, [25, 12]],
+            ['DLG-CM-ECAM', 'Кавомашина автоматична', 'DeLonghi', 'Дрібна техніка', $eu, 14640, 18999, 9.5, [7, 6]],
+            ['PHL-CM-3200', 'Кавомашина LatteGo 3200', 'Philips', 'Дрібна техніка', $eu, 16490, 21999, 8, [4, 3]],
+            ['XMI-RV-S10', 'Робот-пилосос з вологим прибиранням', 'Xiaomi', 'Дрібна техніка', $eu, 10635, 13999, 4.4, [14, 8]],
+            ['DSN-V-15', 'Бездротовий пилосос V15', 'Dyson', 'Дрібна техніка', $eu, 24430, 31999, 3.1, [0, 4]],
+            ['TFL-IR-PRO', 'Праска з парогенератором', 'Tefal', 'Дрібна техніка', $eu, 5295, 6999, 3.1, [18, 6]],
+            ['TFL-MC-6', 'Мультиварка 6 л', 'Tefal', 'Дрібна техніка', $eu, 2990, 3999, 5, [15, 5]],
+            ['BRN-BL-9', 'Блендер заглибний MultiQuick 9', 'Braun', 'Дрібна техніка', $eu, 3590, 4799, 1.5, [20, 9]],
+            ['KNW-KM-CH', 'Кухонна машина Chef', 'Kenwood', 'Дрібна техніка', $eu, 11990, 15999, 11, [3, 2]],
+            ['GRN-KT-17', 'Електрочайник 1.7 л', 'Gorenje', 'Дрібна техніка', $ua, 1100, 1499, 1.2, [40, 0]],
+            ['GRN-MW-20', 'Мікрохвильова піч 20 л', 'Gorenje', 'Дрібна техніка', $ua, 2900, 3899, 11, [2, 0]],
+            // Догляд за собою
+            ['DSN-HD-SS', 'Фен Supersonic', 'Dyson', 'Догляд за собою', $eu, 14990, 19999, 1.8, [6, 5]],
+            ['PHL-SH-9000', 'Електробритва Series 9000', 'Philips', 'Догляд за собою', $eu, 6740, 8999, 0.7, [11, 6]],
+            ['BRN-EP-9', 'Епілятор Silk-épil 9', 'Braun', 'Догляд за собою', $eu, 3370, 4499, 0.6, [13, 7]],
+            ['ORB-TB-IO7', 'Електрична зубна щітка iO Series 7', 'Oral-B', 'Догляд за собою', $eu, 5240, 6999, 0.8, [17, 10]],
+            // Електроніка
+            ['LG-TV-55UHD', 'Телевізор 55" 4K UHD', 'LG', 'Електроніка', $eu, 18645, 23999, 16, [5, 2]],
+            ['SMS-TV-65Q', 'Телевізор 65" QLED', 'Samsung', 'Електроніка', $eu, 32240, 42999, 25, [2, 2]],
+            ['SNY-HP-WH1000', 'Навушники з шумопоглинанням', 'Sony', 'Електроніка', $eu, 12415, 15999, 0.6, [20, 10]],
+            ['JBL-SP-CH5', 'Портативна колонка Charge 5', 'JBL', 'Електроніка', $eu, 4870, 6499, 1, [16, 8]],
+        ];
+    }
+
+    /**
+     * Товари й залишки. Початкове надходження = цільовий залишок + те, що продасть історія,
+     * тож після запису історії на складі рівно цільові значення з products().
+     *
+     * @param list<array> $history план історичних замовлень (generatedHistoryPlan)
+     */
+    private function catalog(array $history): void
+    {
+        $consumed = $this->consumption($history);
+        $receivedAt = date('Y-m-d H:i:s', strtotime('-62 days'));
+
+        foreach (self::products() as [$sku, $name, $brand, $category, $supplier, $cost, $price, $weight, $targets]) {
             $id = $this->db->insert('products', [
                 'sku' => $sku, 'name' => $name, 'brand' => $brand, 'category' => $category, 'supplier' => $supplier,
                 'cost_price' => $cost, 'price' => $price, 'weight_kg' => $weight, 'supplier_stock' => 20,
             ]);
-            $this->db->insert('stock', ['product_id' => $id, 'warehouse_id' => 1, 'quantity' => $ua + 6]);
-            $this->db->insert('stock', ['product_id' => $id, 'warehouse_id' => 2, 'quantity' => $pl + 2]);
+            // Склад 1 — Київ, 2 — Варшава. «+6 / +2» — запас під замовлення останніх двох тижнів.
+            foreach ([1 => $targets[0] + 6, 2 => $targets[1] + 2] as $warehouseId => $target) {
+                $quantity = $target + ($consumed[$sku][$warehouseId] ?? 0);
+                $this->db->insert('stock', ['product_id' => $id, 'warehouse_id' => $warehouseId, 'quantity' => $quantity]);
+                if ($quantity > 0) {
+                    $this->db->insert('stock_movements', [
+                        'product_id' => $id, 'warehouse_id' => $warehouseId, 'type' => 'receipt',
+                        'qty' => $quantity, 'created_at' => $receivedAt,
+                    ]);
+                }
+            }
         }
     }
 
-    private function customers(): void
+    /** Скільки одиниць кожного SKU кожен склад відвантажить в історичних замовленнях. */
+    private function consumption(array $history): array
     {
-        $customers = [
+        $countries = array_column(array_map(static fn (array $c) => [$c[4]], self::customerList()), 0);
+        $consumed = [];
+        foreach ($history as [$customerId, $lines, , $status]) {
+            if ($status !== 'delivered') {
+                continue;   // скасовані повертають резерв — залишок не змінюється
+            }
+            $warehouseId = $countries[$customerId - 1] === 'PL' ? 2 : 1;
+            foreach ($lines as [$sku, $qty]) {
+                $consumed[$sku][$warehouseId] = ($consumed[$sku][$warehouseId] ?? 0) + $qty;
+            }
+        }
+
+        return $consumed;
+    }
+
+    /**
+     * Клієнти: ім'я, телефон, email, місто, країна, тип, компанія.
+     * Перші 10 використовуються вручну складеними сценаріями (ID важливі), решта — історією.
+     */
+    private static function customerList(): array
+    {
+        return [
             ['Олена Коваленко', '380671234501', 'olena.k@example.com', 'Київ', 'UA', 'b2c', null],
             ['Коваленко О.', '380931112233', 'Olena.K@example.com', 'Київ', 'UA', 'b2c', null], // дубль за email
             ['Андрій Шевчук', '380501234502', 'shevchuk@example.com', 'Львів', 'UA', 'b2c', null],
@@ -138,12 +223,37 @@ final class Seeder
             ['ТОВ «Склад-Сервіс»', null, 'office@sklad-service.example', 'Харків', 'UA', 'b2b', 'ТОВ «Склад-Сервіс»'], // без телефону
             ['Наталія Мельник', '380671234506', 'n.melnyk@example.com', 'Вінниця', 'UA', 'b2c', null],
             ['Дмитро Кравець', '380951234507', 'kravets.d@example.com', 'Київ', 'UA', 'b2c', null],
+            // 11+ — покупці з історії продажів
+            ['Сергій Литвиненко', '380671234511', 'lytvynenko.s@example.com', 'Київ', 'UA', 'b2c', null],
+            ['Юлія Савченко', '380501234512', 'savchenko.yu@example.com', 'Харків', 'UA', 'b2c', null],
+            ['Олександр Мороз', '380631234513', 'moroz.o@example.com', 'Запоріжжя', 'UA', 'b2c', null],
+            ['Тетяна Гончаренко', '380971234514', 'goncharenko.t@example.com', 'Полтава', 'UA', 'b2c', null],
+            ['Віктор Руденко', '380661234515', null, 'Черкаси', 'UA', 'b2c', null],
+            ['Анна Поліщук', '380681234516', 'polishchuk.a@example.com', 'Івано-Франківськ', 'UA', 'b2c', null],
+            ['Роман Кузьменко', '380931234517', 'kuzmenko.r@example.com', 'Житомир', 'UA', 'b2c', null],
+            ['Марія Захарченко', '380991234518', 'zakharchenko.m@example.com', 'Ужгород', 'UA', 'b2c', null],
+            ['Богдан Олійник', '380731234519', 'oliinyk.b@example.com', 'Тернопіль', 'UA', 'b2c', null],
+            ['Світлана Іваненко', '380671234520', 'ivanenko.s@example.com', 'Чернігів', 'UA', 'b2c', null],
+            ['ТОВ «Кав\'ярня Зерно»', '380442223355', 'orders@zerno.example', 'Київ', 'UA', 'b2b', 'ТОВ «Кав\'ярня Зерно»'],
+            ['ФОП Гуменюк (міні-готель)', '380342225566', 'humeniuk.hotel@example.com', 'Буковель', 'UA', 'b2b', 'ФОП Гуменюк Р. В.'],
+            ['Piotr Wiśniewski', '48601234521', 'p.wisniewski@example.pl', 'Краків', 'PL', 'b2c', null],
+            ['Anna Kowalczyk', '48601234522', 'anna.kowalczyk@example.pl', 'Вроцлав', 'PL', 'b2c', null],
+            ['Tomasz Zieliński', '48601234523', 't.zielinski@example.pl', 'Гданськ', 'PL', 'b2c', null],
+            ['Marta Lewandowska', '48601234524', 'marta.lew@example.pl', 'Варшава', 'PL', 'b2c', null],
+            ['Оксана Петренко', '48601234525', 'oksana.petrenko@example.pl', 'Познань', 'PL', 'b2c', null],
+            ['Василь Ковальчук', '48601234526', 'v.kovalchuk@example.pl', 'Лодзь', 'PL', 'b2c', null],
+            ['Hotel Wisła Sp. z o.o.', '48221234527', 'zakupy@hotel-wisla.example.pl', 'Варшава', 'PL', 'b2b', 'Hotel Wisła Sp. z o.o.'],
+            ['Ірина Шевченко', '380501234530', 'shevchenko.i@example.com', 'Рівне', 'UA', 'b2c', null],
         ];
-        foreach ($customers as [$name, $phone, $email, $city, $country, $type, $company]) {
+    }
+
+    private function customers(): void
+    {
+        foreach (self::customerList() as [$name, $phone, $email, $city, $country, $type, $company]) {
             $this->db->insert('customers', [
                 'name' => $name, 'phone' => $phone, 'email' => $email, 'city' => $city,
                 'country' => $country, 'type' => $type, 'company' => $company,
-                'created_at' => date('Y-m-d H:i:s', strtotime('-' . random_int(20, 90) . ' days')),
+                'created_at' => date('Y-m-d H:i:s', strtotime('-' . random_int(65, 120) . ' days')),
             ]);
         }
     }
@@ -252,8 +362,81 @@ final class Seeder
     // ------------------------------------------------------------------ замовлення
 
     /**
-     * Історичні замовлення пишемо напряму (без автоматизацій), щоб мати історію за 2 тижні.
-     * Формат: [клієнт, [[sku, к-сть]], оплата, статус, днів тому, знижка, джерело, кастомні поля]
+     * Історія за ~2 місяці (15–60 днів тому): лише фінальні статуси — доставлено або скасовано.
+     * Детермінований генератор: однаковий результат після кожного скидання демо.
+     *
+     * @return list<array> у форматі writeOrders()
+     */
+    private function generatedHistoryPlan(): array
+    {
+        mt_srand(20261214);
+        $customers = self::customerList();
+        $products = self::products();
+        // Популярність категорій: дрібну техніку купують частіше за велику.
+        $weight = ['Дрібна техніка' => 5, 'Догляд за собою' => 4, 'Електроніка' => 3, 'Кліматична техніка' => 2,
+            'Вбудована техніка' => 2, 'Велика техніка' => 2];
+        $pool = [];
+        foreach ($products as [$sku, , , $category]) {
+            array_push($pool, ...array_fill(0, $weight[$category], $sku));
+        }
+        $prices = array_column($products, 6, 0);
+        // Клієнти для історії: усі, крім дубля (#2) і B2B без телефону (#8).
+        $customerIds = array_values(array_diff(range(1, count($customers)), [2, 8]));
+        $managers = ['Ольга П.', 'Ігор С.', 'Марина Д.'];
+
+        $plan = [];
+        for ($n = 0; $n < 76; $n++) {
+            $customerId = $customerIds[mt_rand(0, count($customerIds) - 1)];
+            [, , , , $country, $type] = $customers[$customerId - 1];
+            $isB2b = $type === 'b2b';
+
+            $lines = [];
+            $lineCount = [1, 1, 1, 1, 1, 1, 1, 2, 2, 3][mt_rand(0, 9)];
+            while (count($lines) < $lineCount) {
+                $sku = $pool[mt_rand(0, count($pool) - 1)];
+                $lines[$sku] = [$sku, $isB2b ? mt_rand(1, 4) : 1];
+            }
+            $lines = array_values($lines);
+            $sum = array_sum(array_map(static fn (array $l) => $prices[$l[0]] * $l[1], $lines));
+
+            if ($isB2b) {
+                [$source, $channel, $payment, $extId] = ['manual', 'b2b', 'invoice', sprintf('B2B-2026-%03d', 20 + $n)];
+            } elseif (($r = mt_rand(1, 100)) <= 58) {
+                [$source, $channel, $extId] = ['shop', 'website', 'WEB-' . (470000 + $n * 13)];
+            } elseif ($r <= 85) {
+                // Маркетплейс: Rozetka для України, Allegro для Польщі.
+                [$source, $channel, $extId] = ['marketplace', 'marketplace', ($country === 'PL' ? 'ALG-' : 'RZ-') . (8_100_000 + $n * 37)];
+            } else {
+                [$source, $channel, $extId] = ['manual', 'phone', sprintf('TEL-%04d', 300 + $n)];
+            }
+            $payment ??= ($country === 'PL' || mt_rand(1, 100) <= 55) ? 'card' : 'cod';
+
+            $cf = ['sales_channel' => $channel];
+            if ($source === 'manual') {
+                $cf['manager'] = $managers[mt_rand(0, 2)];
+            }
+            if ($sum >= 50000) {
+                $cf['priority'] = 'VIP';
+            }
+            $discount = mt_rand(1, 100) <= 12 ? round($sum * 0.05 / 10) * 10 : 0;
+            $status = mt_rand(1, 100) <= 11 ? 'cancelled' : 'delivered';
+            $daysAgo = 60 - intdiv($n * 45, 76);   // рівномірно від 60 до 15 днів тому
+
+            $plan[] = [$customerId, $lines, $payment, $status, $daysAgo, $discount, $source, $cf, $extId];
+            unset($payment);
+        }
+
+        return $plan;
+    }
+
+    private function writeHistoricalOrders(array $plan): void
+    {
+        $this->writeOrders($plan);
+    }
+
+    /**
+     * Останні два тижні — вручну складені сценарії (у т. ч. «завислі» й аномальні замовлення).
+     * Формат: [клієнт, [[sku, к-сть]], оплата, статус, днів тому, знижка, джерело, кастомні поля, external_id]
      */
     private function historicalOrders(): void
     {
@@ -272,22 +455,36 @@ final class Seeder
             [9, [['SNY-HP-WH1000', 1], ['PHL-AF-4L', 1]], 'card', 'new', 1, 0, 'shop', ['sales_channel' => 'website']],
             [10, [['XMI-RV-S10', 1]], 'card', 'new', 0, 0, 'shop', ['sales_channel' => 'website']],
         ];
+        foreach ($orders as $n => &$order) {
+            $order[] = 'WEB-' . (480100 + $n * 7);
+        }
+        unset($order);
 
+        $this->writeOrders($orders);
+
+        // Аномалія для діагностики: хтось «поправив» суму замовлення напряму в БД.
+        $this->db->execute("UPDATE orders SET total = total + 1000, updated_at = updated_at WHERE external_id = 'WEB-480114'");
+    }
+
+    /** Записує замовлення напряму (без автоматизацій): історія статусів, склад, ТТН. */
+    private function writeOrders(array $orders): void
+    {
         $path = ['new', 'confirmed', 'paid', 'assembling', 'shipped', 'delivered'];
-        foreach ($orders as $n => [$customerId, $lines, $payment, $status, $daysAgo, $discount, $source, $cf]) {
+        foreach ($orders as [$customerId, $lines, $payment, $status, $daysAgo, $discount, $source, $cf, $externalId]) {
             $createdAt = strtotime("-{$daysAgo} days") - random_int(600, 30000);
-            $orderId = $this->insertOrder($customerId, $lines, $payment, (float) $discount, $source, 'WEB-' . (480100 + $n * 7), $cf, $createdAt);
+            $orderId = $this->insertOrder($customerId, $lines, $payment, (float) $discount, $source, $externalId, $cf, $createdAt);
 
             // Історія статусів: COD пропускає «Оплачено».
             $steps = $status === 'cancelled' ? ['new', 'confirmed', 'cancelled'] : array_slice($path, 0, array_search($status, $path, true) + 1);
             if ($payment === 'cod') {
                 $steps = array_values(array_diff($steps, ['paid']));
             }
+            $creator = ['shop' => 'integration:shop', 'marketplace' => 'integration:marketplace'][$source] ?? 'user';
             $prev = null;
             foreach ($steps as $i => $step) {
                 $this->db->insert('order_status_history', [
                     'order_id' => $orderId, 'from_status' => $prev, 'to_status' => $step,
-                    'actor' => $i === 0 ? 'integration:shop' : ($step === 'delivered' ? 'integration:carrier' : 'automation'),
+                    'actor' => $i === 0 ? $creator : ($step === 'delivered' ? 'integration:carrier' : 'automation'),
                     'comment' => $i === 0 ? 'Замовлення створено' : null,
                     'created_at' => date('Y-m-d H:i:s', $createdAt + $i * 3 * 3600),
                 ]);
@@ -317,9 +514,15 @@ final class Seeder
                 'updated_at' => date('Y-m-d H:i:s', $createdAt + (count($steps) - 1) * 3 * 3600),
             ], ['id' => $orderId]);
         }
+    }
 
-        // Аномалія для діагностики: хтось «поправив» суму замовлення напряму в БД.
-        $this->db->execute('UPDATE orders SET total = total + 1000, updated_at = updated_at WHERE id = 3');
+    /** Складські рухи історичних замовлень отримують дати самих замовлень, а не «зараз». */
+    private function backdateStockMovements(): void
+    {
+        $this->db->execute(
+            "UPDATE stock_movements m JOIN orders o ON o.id = m.order_id
+                SET m.created_at = IF(m.type = 'reserve', o.created_at + INTERVAL 3 HOUR, o.updated_at)",
+        );
     }
 
     /**
