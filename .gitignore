@@ -5,3 +5,4 @@ app/.phpunit.cache/
 .vscode/
 .DS_Store
 prep/
+dist/

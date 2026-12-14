@@ -29,6 +29,9 @@ curl -sS https://getcomposer.org/installer | php
 php composer.phar install --no-dev --optimize-autoloader
 ```
 
+**Варіант без Git і Composer на сервері:** архів `erp-demo.tar.gz` уже містить `app/vendor`.
+Завантажте його в домашню теку (SFTP або `scp`) і розпакуйте: `tar -xzf erp-demo.tar.gz`.
+
 ## 3. Конфігурація і база
 
 ```bash
