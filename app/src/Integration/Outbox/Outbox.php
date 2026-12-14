@@ -53,8 +53,10 @@ final class Outbox
     }
 
     /**
-     * Забирає задачі до виконання. FOR UPDATE SKIP LOCKED дозволяє запускати
+     * Забирає задачі до виконання. FOR UPDATE SKIP LOCKED (MySQL 8+) дозволяє запускати
      * кілька воркерів паралельно без подвійної обробки однієї задачі.
+     * На MySQL 5.7 (буває на віртуальному хостингу) — звичайний FOR UPDATE: паралельний
+     * обробник просто чекає завершення транзакції, а потім бачить задачі вже в processing.
      *
      * @return list<array<string, mixed>>
      */
@@ -72,7 +74,7 @@ final class Outbox
                   WHERE status IN ('pending','retry') AND next_attempt_at <= NOW()
                ORDER BY id
                   LIMIT " . max(1, $limit) . '
-             FOR UPDATE SKIP LOCKED'
+             FOR UPDATE' . ($this->supportsSkipLocked() ? ' SKIP LOCKED' : '')
             );
             if ($jobs === []) {
                 return [];
@@ -93,6 +95,17 @@ final class Outbox
                 'payload' => json_decode((string) $j['payload'], true),
             ], $jobs);
         });
+    }
+
+    private ?bool $skipLocked = null;
+
+    private function supportsSkipLocked(): bool
+    {
+        return $this->skipLocked ??= version_compare(
+            (string) preg_replace('/[^0-9.].*$/', '', (string) $this->db->fetchValue('SELECT VERSION()')),
+            '8.0.1',
+            '>=',
+        );
     }
 
     public function markDone(int $id): void

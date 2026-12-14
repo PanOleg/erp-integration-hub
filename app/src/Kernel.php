@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App;
 
+use App\Core\Config;
 use App\Core\Container;
 use App\Core\Database;
 use App\Core\DomainError;
@@ -28,6 +29,11 @@ final class Kernel
     /** Спільний bootstrap для HTTP, воркера, консолі й тестів. */
     public static function boot(): self
     {
+        // На віртуальному хостингу php.ini для вебу й CLI (cron) різний: вирівнюємо
+        // часовий пояс (інакше cron пише дати в UTC) і точність чисел у JSON.
+        date_default_timezone_set((string) Config::get('APP_TIMEZONE', 'Europe/Kyiv'));
+        ini_set('serialize_precision', '-1');
+
         $container = new Container();
         $container->set(Database::class, static fn () => Database::fromEnv());
         $container->set(Router::class, static function (Container $c): Router {
