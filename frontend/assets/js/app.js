@@ -11,8 +11,9 @@ import * as integrations from './views/integrations.js';
 import * as catalog from './views/catalog.js';
 import * as templates from './views/templates.js';
 import * as diagnostics from './views/diagnostics.js';
+import * as vision from './views/vision.js';
 
-const ROUTES = { '': overview, orders, automations, integrations, catalog, templates, diagnostics };
+const ROUTES = { '': overview, orders, automations, integrations, catalog, templates, diagnostics, vision };
 const view = document.getElementById('view');
 
 /** «#/orders?status=paid» → { name: 'orders', params: URLSearchParams } */
