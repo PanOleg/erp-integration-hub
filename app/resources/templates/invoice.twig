@@ -1,0 +1,114 @@
+{# =====================================================================
+   Рахунок-фактура. Демонструє:
+   • цикл по позиціях з loop.index і підсумками;
+   • умови: знижка, накладений платіж, B2B-реквізити, склад у Польщі, VIP;
+   • фільтри money / date / default.
+   ===================================================================== #}
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<title>Рахунок {{ order.number }}</title>
+<style>
+  @page { size: A4; margin: 14mm; }
+  * { box-sizing: border-box; }
+  body { font-family: "Inter", "Segoe UI", Arial, sans-serif; color: #1f2937; font-size: 12.5px; margin: 0; padding: 28px; background: #fff; }
+  .head { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 3px solid #4f46e5; padding-bottom: 16px; }
+  .brand { font-size: 20px; font-weight: 800; letter-spacing: -0.02em; color: #111827; }
+  .brand small { display: block; font-size: 11px; font-weight: 500; color: #6b7280; margin-top: 4px; }
+  .doc-title { text-align: right; }
+  .doc-title h1 { margin: 0; font-size: 22px; color: #4f46e5; }
+  .doc-title div { color: #6b7280; margin-top: 4px; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin: 20px 0; }
+  .box { border: 1px solid #e5e7eb; border-radius: 10px; padding: 12px 14px; }
+  .box h3 { margin: 0 0 6px; font-size: 10.5px; text-transform: uppercase; letter-spacing: .08em; color: #6b7280; }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 10.5px; font-weight: 700; }
+  .badge.vip { background: #fef3c7; color: #92400e; }
+  .badge.eu { background: #dbeafe; color: #1e40af; }
+  table { width: 100%; border-collapse: collapse; margin-top: 6px; }
+  th { background: #f3f4f6; text-align: left; font-size: 10.5px; text-transform: uppercase; letter-spacing: .05em; color: #4b5563; padding: 8px; }
+  td { padding: 8px; border-bottom: 1px solid #f0f0f3; }
+  td.num, th.num { text-align: right; white-space: nowrap; }
+  .totals { margin-left: auto; width: 300px; margin-top: 14px; }
+  .totals div { display: flex; justify-content: space-between; padding: 4px 0; }
+  .totals .grand { font-size: 16px; font-weight: 800; border-top: 2px solid #111827; margin-top: 6px; padding-top: 8px; }
+  .note { margin-top: 18px; padding: 10px 14px; border-radius: 8px; background: #fff7ed; border: 1px solid #fed7aa; color: #9a3412; }
+  .note.info { background: #eff6ff; border-color: #bfdbfe; color: #1e3a8a; }
+  .footer { margin-top: 36px; display: flex; justify-content: space-between; color: #6b7280; font-size: 11px; }
+  .sign { border-top: 1px solid #9ca3af; width: 200px; padding-top: 4px; text-align: center; }
+</style>
+</head>
+<body>
+  <div class="head">
+    <div class="brand">{{ company.name }}<small>ЄДРПОУ {{ company.edrpou }} · {{ company.address }}</small></div>
+    <div class="doc-title">
+      <h1>Рахунок-фактура</h1>
+      <div>№ {{ order.number }} від {{ order.created_at|date('d.m.Y') }}</div>
+      {% if cf.priority == 'VIP' %}<span class="badge vip">VIP-клієнт</span>{% endif %}
+      {% if warehouse and warehouse.country != 'UA' %}<span class="badge eu">Склад {{ warehouse.city }}</span>{% endif %}
+    </div>
+  </div>
+
+  <div class="grid">
+    <div class="box">
+      <h3>Постачальник</h3>
+      <strong>{{ company.name }}</strong><br>
+      IBAN: {{ company.iban }}<br>
+      {{ company.phone }} · {{ company.email }}
+    </div>
+    <div class="box">
+      <h3>Покупець</h3>
+      {% if customer.type == 'b2b' %}
+        <strong>{{ customer.company|default(customer.name) }}</strong><br>
+        Юридична особа · оплата за рахунком<br>
+      {% else %}
+        <strong>{{ customer.name }}</strong><br>
+      {% endif %}
+      {{ customer.phone|default('телефон не вказано') }} · {{ customer.email|default('—') }}<br>
+      Доставка: {{ order.delivery_city }}{% if order.delivery_address %}, {{ order.delivery_address }}{% endif %}
+    </div>
+  </div>
+
+  <table>
+    <thead>
+      <tr><th>№</th><th>Артикул</th><th>Найменування</th><th class="num">К-сть</th><th class="num">Ціна</th><th class="num">Сума</th></tr>
+    </thead>
+    <tbody>
+      {% for item in items %}
+        <tr>
+          <td>{{ loop.index }}</td>
+          <td>{{ item.sku }}</td>
+          <td>{{ item.name }}</td>
+          <td class="num">{{ item.qty }}</td>
+          <td class="num">{{ item.price|money }}</td>
+          <td class="num">{{ item.line_total|money }}</td>
+        </tr>
+      {% else %}
+        <tr><td colspan="6">Позиції відсутні</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  <div class="totals">
+    <div><span>Разом без знижки</span><span>{{ order.subtotal|money }}</span></div>
+    {% if order.discount > 0 %}
+      <div><span>Знижка</span><span>− {{ order.discount|money }}</span></div>
+    {% endif %}
+    <div><span>Вага відправлення</span><span>{{ order.weight_kg|number_format(1, ',', ' ') }} кг</span></div>
+    <div class="grand"><span>До сплати</span><span>{{ order.total|money }}</span></div>
+  </div>
+
+  {% if order.payment_method == 'cod' %}
+    <div class="note">Оплата накладеним платежем: {{ order.total|money }} сплачується при отриманні у відділенні перевізника.</div>
+  {% elseif order.payment_method == 'invoice' %}
+    <div class="note info">Оплата за цим рахунком протягом 3 банківських днів. Призначення платежу: «Оплата за рах. {{ order.number }}».</div>
+  {% else %}
+    <div class="note info">{{ order.payment_label }} · статус оплати: {{ order.payment_status == 'paid' ? 'оплачено' : 'очікується' }}.</div>
+  {% endif %}
+
+  <div class="footer">
+    <span>Сформовано {{ now }} · Кількість позицій: {{ items|length }}</span>
+    <span class="sign">Підпис відповідальної особи</span>
+  </div>
+</body>
+</html>

@@ -1,0 +1,34 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Зібрати й запустити стек
+        run: docker compose up -d --build --wait
+
+      - name: Дочекатися міграцій і health check
+        run: |
+          for i in $(seq 1 30); do
+            curl -fsS http://localhost:8088/api/health && exit 0
+            sleep 2
+          done
+          docker compose logs app; exit 1
+
+      - name: PHPUnit (unit + інтеграційні)
+        run: docker compose exec -T app vendor/bin/phpunit
+
+      - name: Postman-колекція (Newman)
+        run: |
+          docker run --rm --network host -v "$PWD/postman:/etc/newman" postman/newman:alpine \
+            run collection.json -e environment.json --env-var baseUrl=http://localhost:8088
+
+      - name: Логи при падінні
+        if: failure()
+        run: docker compose logs --tail 200

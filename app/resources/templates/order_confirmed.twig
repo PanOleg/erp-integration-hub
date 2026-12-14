@@ -1,0 +1,33 @@
+{# Email: замовлення підтверджено. Таблична верстка — як прийнято для поштових клієнтів. #}
+<table width="100%" cellpadding="0" cellspacing="0" style="background:#f4f5fb;padding:24px 0;font-family:Arial,sans-serif;">
+  <tr><td align="center">
+    <table width="560" cellpadding="0" cellspacing="0" style="background:#ffffff;border-radius:14px;overflow:hidden;">
+      <tr><td style="background:#4f46e5;color:#fff;padding:22px 28px;font-size:20px;font-weight:bold;">
+        Дякуємо за замовлення, {{ customer.name|split(' ')|first|default(customer.name) }}!
+      </td></tr>
+      <tr><td style="padding:22px 28px;color:#1f2937;font-size:14px;line-height:1.6;">
+        Замовлення <strong>{{ order.number }}</strong> підтверджено й передано на склад.
+        <table width="100%" cellpadding="6" style="margin:16px 0;border-collapse:collapse;">
+          {% for item in items %}
+            <tr style="border-bottom:1px solid #eee;">
+              <td>{{ item.name }} × {{ item.qty }}</td>
+              <td align="right">{{ item.line_total|money }}</td>
+            </tr>
+          {% endfor %}
+          {% if order.discount > 0 %}
+            <tr><td>Знижка</td><td align="right">− {{ order.discount|money }}</td></tr>
+          {% endif %}
+          <tr><td><strong>Разом</strong></td><td align="right"><strong>{{ order.total|money }}</strong></td></tr>
+        </table>
+        {% if order.payment_method == 'cod' %}
+          Оплата при отриманні — {{ order.total|money }}.
+        {% elseif order.payment_status != 'paid' %}
+          Очікуємо на оплату. Після її надходження ми одразу відправимо посилку.
+        {% endif %}
+      </td></tr>
+      <tr><td style="padding:14px 28px;background:#f9fafb;color:#6b7280;font-size:12px;">
+        {{ company.name }} · {{ company.phone }}
+      </td></tr>
+    </table>
+  </td></tr>
+</table>

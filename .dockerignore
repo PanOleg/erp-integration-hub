@@ -1,0 +1,7 @@
+app/vendor
+.git
+.idea
+**/.DS_Store
+frontend
+docs
+postman

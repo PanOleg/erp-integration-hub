@@ -1,0 +1,90 @@
+# ------------------------------------------------------------------------------
+#  ERP Integration Hub — локальне оточення
+#
+#  web     — Nginx: віддає SPA (frontend/) та проксіює /api і /mock у PHP-FPM
+#  app     — PHP 8.3-FPM: REST API, вебхуки, мок-сервіси зовнішніх систем
+#  worker  — той самий образ, обробляє чергу outbox (доставка, колбеки) і трекінг
+#  db      — MySQL 8.4 (бази `erp` для демо та `erp_test` для інтеграційних тестів)
+#  adminer — веб-клієнт БД, щоб «помацати» SQL руками
+# ------------------------------------------------------------------------------
+
+x-app-env: &app-env
+  APP_ENV: ${APP_ENV:-demo}
+  DB_HOST: db
+  DB_PORT: 3306
+  DB_NAME: ${DB_NAME:-erp}
+  DB_USER: ${DB_USER:-erp}
+  DB_PASSWORD: ${DB_PASSWORD:-erp}
+  API_KEY: ${API_KEY:-demo-api-key}
+  SHOP_WEBHOOK_SECRET: ${SHOP_WEBHOOK_SECRET:-shop-webhook-secret}
+  # Усі «зовнішні» системи — це мок-контролери цього ж застосунку за Nginx (сервіс web).
+  INTERNAL_BASE_URL: http://web
+  CARRIER_CLIENT_ID: ${CARRIER_CLIENT_ID:-erp-hub}
+  CARRIER_CLIENT_SECRET: ${CARRIER_CLIENT_SECRET:-carrier-secret}
+
+services:
+  db:
+    image: mysql:8.4
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+    environment:
+      MYSQL_DATABASE: ${DB_NAME:-erp}
+      MYSQL_USER: ${DB_USER:-erp}
+      MYSQL_PASSWORD: ${DB_PASSWORD:-erp}
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-root}
+    volumes:
+      - db_data:/var/lib/mysql
+      - ./docker/mysql/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+    ports:
+      - "${DB_PUBLIC_PORT:-3307}:3306"
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-p${DB_ROOT_PASSWORD:-root}"]
+      interval: 3s
+      timeout: 3s
+      retries: 40
+
+  app:
+    build:
+      context: .
+      dockerfile: docker/php/Dockerfile
+    image: erp-integration-hub:latest
+    environment:
+      <<: *app-env
+      RUN_MIGRATIONS: "1"   # міграції + демо-дані при старті (ідемпотентно)
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+  worker:
+    image: erp-integration-hub:latest
+    command: ["php", "bin/worker.php"]
+    environment: *app-env
+    init: true
+    depends_on:
+      - app
+    restart: unless-stopped
+
+  web:
+    image: nginx:1.27-alpine
+    ports:
+      - "${APP_PORT:-8088}:80"
+    volumes:
+      - ./docker/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./frontend:/usr/share/nginx/html:ro
+    depends_on:
+      - app
+    restart: unless-stopped
+
+  adminer:
+    image: adminer:4
+    ports:
+      - "${ADMINER_PORT:-8089}:8080"
+    environment:
+      ADMINER_DEFAULT_SERVER: db
+    depends_on:
+      - db
+
+volumes:
+  db_data:

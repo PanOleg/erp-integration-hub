@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ERP Integration Hub</title>
+  <meta name="description" content="Міні-ERP: статуси, тригери, автоматизації, вебхуки, черга інтеграцій, друковані форми.">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/css/app.css">
+</head>
+<body>
+  <div class="shell">
+    <aside class="nav" aria-label="Розділи">
+      <a class="nav__brand" href="#/">
+        <svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="6" cy="16" r="4"/><circle cx="26" cy="8" r="4"/><circle cx="26" cy="24" r="4"/><path d="M10 16h6l6-8M16 16l6 8" fill="none" stroke-width="2.5"/></svg>
+        <span>Integration<br>Hub</span>
+      </a>
+      <nav class="nav__links">
+        <a href="#/" data-route="overview">Огляд</a>
+        <a href="#/orders" data-route="orders">Замовлення</a>
+        <a href="#/automations" data-route="automations">Автоматизації</a>
+        <a href="#/integrations" data-route="integrations">Інтеграції</a>
+        <a href="#/catalog" data-route="catalog">Склад і прайс</a>
+        <a href="#/templates" data-route="templates">Друковані форми</a>
+        <a href="#/diagnostics" data-route="diagnostics">Діагностика</a>
+      </nav>
+      <div class="nav__foot">
+        <a href="/api/health" target="_blank" rel="noopener" class="nav__health" id="health">API</a>
+        <button type="button" class="nav__reset" id="reset-demo">Скинути демо-дані</button>
+      </div>
+    </aside>
+
+    <main class="main" id="view" tabindex="-1" aria-live="polite"></main>
+  </div>
+
+  <div class="drawer" id="drawer" hidden>
+    <div class="drawer__backdrop" data-close></div>
+    <section class="drawer__panel" role="dialog" aria-modal="true" aria-labelledby="drawer-title">
+      <button type="button" class="drawer__close" data-close aria-label="Закрити">✕</button>
+      <div id="drawer-body"></div>
+    </section>
+  </div>
+
+  <div class="toasts" id="toasts" role="status"></div>
+
+  <script type="module" src="assets/js/app.js"></script>
+</body>
+</html>

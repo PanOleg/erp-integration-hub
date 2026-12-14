@@ -1,0 +1,49 @@
+{# Пакувальний лист для складу: чекбокси для комплектувальника, вага, примітки. #}
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<title>Пакувальний лист {{ order.number }}</title>
+<style>
+  body { font-family: "Inter", "Segoe UI", Arial, sans-serif; color: #111827; font-size: 13px; padding: 28px; }
+  h1 { margin: 0 0 4px; font-size: 20px; }
+  .meta { color: #6b7280; margin-bottom: 18px; }
+  .wh { display: inline-block; background: #111827; color: #fff; padding: 4px 10px; border-radius: 6px; font-weight: 700; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { border: 1px solid #d1d5db; padding: 9px; text-align: left; }
+  th { background: #f9fafb; }
+  .box { width: 18px; height: 18px; border: 2px solid #111827; border-radius: 4px; display: inline-block; }
+  .warn { margin-top: 16px; padding: 10px; border: 2px dashed #f59e0b; border-radius: 8px; }
+</style>
+</head>
+<body>
+  <h1>Пакувальний лист {{ order.number }}</h1>
+  <div class="meta">
+    {% if warehouse %}<span class="wh">{{ warehouse.code }} · {{ warehouse.name }}</span>{% endif %}
+    Отримувач: {{ customer.name }}, {{ order.delivery_city }} · {{ order.items_count }} од. · {{ order.weight_kg|number_format(1, ',', ' ') }} кг
+  </div>
+
+  <table>
+    <tr><th></th><th>Артикул</th><th>Товар</th><th>К-сть</th><th>Вага, кг</th></tr>
+    {% for item in items|sort((a, b) => a.sku <=> b.sku) %}
+      <tr>
+        <td><span class="box"></span></td>
+        <td><strong>{{ item.sku }}</strong></td>
+        <td>{{ item.name }}</td>
+        <td>{{ item.qty }}</td>
+        <td>{{ (item.weight_kg * item.qty)|number_format(1, ',', ' ') }}</td>
+      </tr>
+    {% endfor %}
+  </table>
+
+  {% if order.weight_kg > 30 %}
+    <div class="warn">⚠ Важке відправлення ({{ order.weight_kg|number_format(1, ',', ' ') }} кг) — потрібен вантажний тариф і двоє вантажників.</div>
+  {% endif %}
+  {% if cf.gift_wrap == '1' %}
+    <div class="warn">🎁 Подарункове пакування.</div>
+  {% endif %}
+  {% if order.payment_method == 'cod' %}
+    <div class="warn">💵 Накладений платіж: {{ order.total|money }} — вказати в ТТН.</div>
+  {% endif %}
+</body>
+</html>
