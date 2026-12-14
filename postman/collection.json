@@ -95,7 +95,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"event\": \"order.created\",\n  \"order\": {\n    \"id\": \"{{externalId}}\",\n    \"payment_method\": \"cod\",\n    \"customer\": {\n      \"name\": \"Олена Коваленко\",\n      \"phone\": \"0671234567\",\n      \"email\": \"olena@example.com\",\n      \"city\": \"Київ\"\n    },\n    \"delivery\": {\n      \"city\": \"Київ\",\n      \"address\": \"Відділення №5\"\n    },\n    \"items\": [\n      {\n        \"sku\": \"PHL-AF-4L\",\n        \"qty\": 1,\n        \"price\": 5299\n      },\n      {\n        \"sku\": \"GRN-KT-17\",\n        \"qty\": 2,\n        \"price\": 1499\n      }\n    ]\n  }\n}",
+              "raw": "{\n  \"event\": \"order.created\",\n  \"order\": {\n    \"id\": \"{{externalId}}\",\n    \"payment_method\": \"card\",\n    \"customer\": {\n      \"name\": \"Олена Коваленко\",\n      \"phone\": \"0671234567\",\n      \"email\": \"olena@example.com\",\n      \"city\": \"Київ\"\n    },\n    \"delivery\": {\n      \"city\": \"Київ\",\n      \"address\": \"Відділення №5\"\n    },\n    \"items\": [\n      {\n        \"sku\": \"PHL-AF-4L\",\n        \"qty\": 1,\n        \"price\": 5299\n      },\n      {\n        \"sku\": \"GRN-KT-17\",\n        \"qty\": 2,\n        \"price\": 1499\n      }\n    ]\n  }\n}",
               "options": {
                 "raw": {
                   "language": "json"
