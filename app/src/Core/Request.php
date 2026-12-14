@@ -33,6 +33,11 @@ final class Request
                 $headers[strtolower(str_replace('_', '-', substr($key, 5)))] = (string) $value;
             }
         }
+        // Apache + PHP-FPM (віртуальний хостинг) не передає Authorization напряму:
+        // .htaccess прокидає його через змінну, яка після rewrite отримує префікс REDIRECT_.
+        if (!isset($headers['authorization']) && isset($_SERVER['REDIRECT_HTTP_AUTHORIZATION'])) {
+            $headers['authorization'] = (string) $_SERVER['REDIRECT_HTTP_AUTHORIZATION'];
+        }
         if (isset($_SERVER['CONTENT_TYPE'])) {
             $headers['content-type'] = (string) $_SERVER['CONTENT_TYPE'];
         }

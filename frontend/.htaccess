@@ -1,0 +1,24 @@
+# Віртуальний хостинг (Apache): коренева тека сайту — frontend/ цього репозиторію.
+# Відповідає docker/nginx/default.conf: статика + SPA, а /api і /mock — у PHP.
+
+DirectoryIndex index.html
+Options -Indexes
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    # PHP-FPM за Apache не бачить заголовок Authorization (Basic/Bearer для OAuth перевізника).
+    RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+
+    # REST API, вебхуки та мок-сервіси → один front controller.
+    RewriteRule ^(api|mock)/ api.php [L,QSA]
+
+    # SPA: усе, що не є файлом, віддає index.html.
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteCond %{REQUEST_FILENAME} !-d
+    RewriteRule ^ index.html [L]
+</IfModule>
+
+<FilesMatch "\.(css|js|svg)$">
+    Header set Cache-Control "no-cache"
+</FilesMatch>
