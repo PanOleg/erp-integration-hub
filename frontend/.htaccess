@@ -19,6 +19,9 @@ Options -Indexes
     RewriteRule ^ index.html [L]
 </IfModule>
 
-<FilesMatch "\.(css|js|svg)$">
-    Header set Cache-Control "no-cache"
-</FilesMatch>
+# Без mod_headers Apache віддав би 500 на весь сайт, тому лише за наявності модуля.
+<IfModule mod_headers.c>
+    <FilesMatch "\.(css|js|svg)$">
+        Header set Cache-Control "no-cache"
+    </FilesMatch>
+</IfModule>
